@@ -1,33 +1,35 @@
 import { Request, Response } from "express";
 import { getNextWorkingDateSerializer } from "../serializers/getNextWorkingDate.serializer";
+import { IErrorResponse, IRequestParams, ISuccessResponse } from "../types/api";
 
 const getNextWorkingDate: (
-  req: Request,
-  res: Response
-) => Response<any, Record<string, any>> = (req, res) => {
-  const params = req.query as { date?: string };
-  const isValid = getNextWorkingDateSerializer(params);
+  req: Request<{}, {}, {}, IRequestParams>,
+  res: Response<ISuccessResponse | IErrorResponse>
+) => Response<ISuccessResponse | IErrorResponse> = (req, res) => {
+  const params = req.query;
+  const resultValid = getNextWorkingDateSerializer(params);
 
-  if (isValid !== true) {
-    return res.status(400).json({ error: isValid });
+  if (typeof resultValid === "string") {
+    return res.status(400).json({
+      error: "InvalidParameters",
+      message: resultValid,
+    });
   }
 
-  const { date } = params;
-
-  if (!date) {
-    return res.status(400).json({ error: "Date query parameter is required" });
-  }
+  const { date } = resultValid;
 
   const inputDate: Date = new Date(date);
   if (isNaN(inputDate.getTime())) {
-    return res.status(400).json({ error: "Invalid date format" });
+    return res
+      .status(400)
+      .json({ error: "InvalidParameters", message: "Invalid date format" });
   }
 
   // Example logic to calculate the next working date
   const nextWorkingDate: Date = new Date(inputDate);
 
   return res.json({
-    nextWorkingDate: nextWorkingDate.toISOString().split("T")[0],
+    date: nextWorkingDate.toISOString().split("T")[0],
   });
 };
 
