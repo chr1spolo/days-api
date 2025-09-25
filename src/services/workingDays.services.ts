@@ -1,8 +1,9 @@
 import { DateTime } from "luxon";
 import {
-  adjustToNextWorkingTime,
+  normalizeStartDateBackward,
   getHolidays,
-  isWorkingDay,
+  nextWorkingDay,
+  addWorkingMinutes,
 } from "../utils/working-date";
 import {
   WORK_END_HOUR,
@@ -25,40 +26,47 @@ export const calculateNextWorkingDate = async (
   hoursToAdd: number
 ): Promise<DateTime> => {
   const holidays = await getHolidays();
-  let normalizedDate = adjustToNextWorkingTime(startDate, holidays);
 
-  // Add working days
-  let daysAdded = 0;
-  while (daysAdded < daysToAdd) {
-    normalizedDate = normalizedDate.plus({ days: 1 });
-    const isValidDate = isWorkingDay(normalizedDate, holidays);
-    if (isValidDate) {
-      daysAdded++;
-    }
-  }
+  // Normalize start date by snapping backward to last valid working instant
+  let current = normalizeStartDateBackward(startDate, holidays);
 
-  // Add working hours
-  let hoursRemaining = hoursToAdd;
-  while (hoursRemaining > 0) {
-    normalizedDate = normalizedDate.plus({ hours: 1 });
-    const isValidDate = isWorkingDay(normalizedDate, holidays);
-    if (isValidDate) {
-      // Check if within working hours and not during lunch break
-      if (
-        normalizedDate.hour >= WORK_START_HOUR &&
-        normalizedDate.hour < WORK_END_HOUR &&
-        !(
-          normalizedDate.hour >= LUNCH_START_HOUR &&
-          normalizedDate.hour < LUNCH_END_HOUR
-        )
-      ) {
-        hoursRemaining--;
+  // Add working days (preserve anchor time where reasonable)
+  if (daysToAdd > 0) {
+    const anchorHour = current.hour;
+    const anchorMinute = current.minute;
+    const anchorSecond = current.second;
+
+    let added = 0;
+    while (added < daysToAdd) {
+      // move to next working day (skips weekends/holidays)
+      let candidate = nextWorkingDay(current, holidays);
+
+      // set candidate time to anchor
+      candidate = candidate.set({ hour: anchorHour, minute: anchorMinute, second: anchorSecond, millisecond: 0 });
+
+      // If anchor lands in lunch, snap to lunch start on that day
+      if (candidate.hour >= LUNCH_START_HOUR && candidate.hour < LUNCH_END_HOUR) {
+        candidate = candidate.set({ hour: LUNCH_START_HOUR, minute: 0, second: 0, millisecond: 0 });
       }
+
+      // If anchor before work start or after work end, clamp to work bounds
+      if (candidate.hour < WORK_START_HOUR) {
+        candidate = candidate.set({ hour: WORK_START_HOUR, minute: 0, second: 0, millisecond: 0 });
+      }
+      if (candidate.hour >= WORK_END_HOUR) {
+        candidate = candidate.set({ hour: WORK_END_HOUR, minute: 0, second: 0, millisecond: 0 });
+      }
+
+      current = candidate;
+      added++;
     }
   }
 
-  // Final adjustment to ensure the date is within working hours
-  normalizedDate = adjustToNextWorkingTime(normalizedDate, holidays);
+  // Add hours as minutes with fine-grained block logic
+  if (hoursToAdd > 0) {
+    const minutesToAdd = hoursToAdd * 60;
+    current = addWorkingMinutes(current, minutesToAdd, holidays);
+  }
 
-  return normalizedDate;
+  return current;
 };

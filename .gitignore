@@ -1,7 +1,15 @@
-// node files
+# node files
 node_modules
 npm-debug.log
 yarn-error.log
 yarn-debug.log
 .pnp
 .env
+
+# builds and outputs
+dist
+coverage
+build
+out
+.DS_Store
+.vscode

@@ -7,6 +7,7 @@ import {
 } from "../types/common";
 import { calculateNextWorkingDate } from "../services/workingDays.services";
 import { BOGOTA_TZ } from "../utils/contants";
+import { HolidayFetchError } from "../utils/working-date";
 
 const getNextWorkingDate = async (
   req: Request<{}, {}, {}, WorkingDaysQueryParams>,
@@ -21,49 +22,46 @@ const getNextWorkingDate = async (
     });
   }
 
-  if (days && isNaN(Number(days as string))) {
+  // Parse and validate integers (must be positive integers > 0)
+  const daysParsed = days !== undefined ? Number(days) : undefined;
+  const hoursParsed = hours !== undefined ? Number(hours) : undefined;
+
+  if (
+    daysParsed !== undefined &&
+    (!Number.isInteger(daysParsed) || daysParsed <= 0)
+  ) {
     return res.status(400).json({
       error: "InvalidParameters",
       message: "'days' must be a positive integer.",
     });
   }
 
-  if (hours && isNaN(Number(hours as string))) {
+  if (
+    hoursParsed !== undefined &&
+    (!Number.isInteger(hoursParsed) || hoursParsed <= 0)
+  ) {
     return res.status(400).json({
       error: "InvalidParameters",
       message: "'hours' must be a positive integer.",
     });
   }
 
-  const daysToAdd = days ? parseInt(days as string) : 0;
-  const hoursToAdd = hours ? parseInt(hours as string) : 0;
-
-  if (
-    daysToAdd < 0 ||
-    hoursToAdd < 0 ||
-    isNaN(daysToAdd) ||
-    isNaN(hoursToAdd)
-  ) {
-    return res.status(400).json({
-      error: "InvalidParameters",
-      message: "'days' and 'hours' must be positive integers.",
-    });
-  }
+  const daysToAdd = daysParsed ?? 0;
+  const hoursToAdd = hoursParsed ?? 0;
 
   let startDate: DateTime;
   if (date) {
-    const parsedDate = DateTime.fromISO(date, { zone: "utc" }).setZone(
-      BOGOTA_TZ
-    );
+    const parsedDate = DateTime.fromISO(date, { zone: "utc" });
     if (!parsedDate.isValid) {
       return res.status(400).json({
         error: "InvalidDate",
         message: "The provided date is not a valid ISO 8601 string.",
       });
     }
-    startDate = parsedDate;
+    // convert to Bogota timezone for business logic
+    startDate = parsedDate.setZone(BOGOTA_TZ);
   } else {
-    startDate = DateTime.local({ zone: BOGOTA_TZ });
+    startDate = DateTime.now().setZone(BOGOTA_TZ);
   }
 
   try {
@@ -72,9 +70,10 @@ const getNextWorkingDate = async (
       daysToAdd,
       hoursToAdd
     );
-
-    const utcFinalDate = finalDate.setZone("utc").toISO({ suppressMilliseconds: true });
-
+    console.log(finalDate.toString());
+    // Ensure result is returned in UTC ISO 8601 with trailing Z and no milliseconds
+    const utcFinal = finalDate.setZone("utc");
+    const utcFinalDate = utcFinal.toISO({ suppressMilliseconds: true });
     if (!utcFinalDate) {
       return res.status(500).json({
         error: "CalculationError",
@@ -82,10 +81,16 @@ const getNextWorkingDate = async (
       });
     }
 
-    return res.status(200).json({
-      date: utcFinalDate,
-    });
+    // luxon toISO with UTC zone should produce Z-suffixed string
+    return res.status(200).json({ date: utcFinalDate });
   } catch (err) {
+    if (err instanceof HolidayFetchError) {
+      return res.status(503).json({
+        error: "ServiceUnavailable",
+        message: "Failed to fetch holidays.",
+      });
+    }
+
     return res.status(500).json({
       error: "InternalServerError",
       message: "An unexpected error occurred during the calculation.",

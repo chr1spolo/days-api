@@ -1,6 +1,6 @@
 export interface WorkingDaysQueryParams {
-  days?: number | string;
-  hours?: number | string;
+  days?: string;
+  hours?: string;
   date?: string; // UTC ISO 8601 string
 }
 
