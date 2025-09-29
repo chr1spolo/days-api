@@ -142,4 +142,39 @@ describe("calculateNextWorkingDate (business rules)", () => {
       ).toISO()
     );
   });
+
+  it("example 10: test wrong parameters (negative days)", async () => {
+    const start = DateTime.fromObject(
+      { year: 2025, month: 9, day: 3, hour: 8, minute: 0 },
+      { zone: BOGOTA_TZ }
+    );
+    await expect(calculateNextWorkingDate(start, -1, 0)).rejects.toThrow();
+  });
+
+  it("example 11: test wrong parameters (negative hours)", async () => {
+    const start = DateTime.fromObject(
+      { year: 2025, month: 9, day: 3, hour: 8, minute: 0 },
+      { zone: BOGOTA_TZ }
+    );
+    await expect(calculateNextWorkingDate(start, 0, -5)).rejects.toThrow();
+  });
+
+  it("example 12: no days or hours to add -> same date returned", async () => {
+    const start = DateTime.fromObject(
+      { year: 2025, month: 9, day: 3, hour: 8, minute: 0 },
+      { zone: BOGOTA_TZ }
+    );
+    const result = await calculateNextWorkingDate(start, 0, 0);
+    expect(result.setZone(BOGOTA_TZ).toISO()).toBe(
+      DateTime.fromObject(
+        { year: 2025, month: 9, day: 3, hour: 8, minute: 0 },
+        { zone: BOGOTA_TZ }
+      ).toISO()
+    );
+  });
+
+  it("example 14: wrong date (invalid)", async () => {
+    const start = DateTime.fromISO("invalid-date-string", { zone: BOGOTA_TZ });
+    await expect(calculateNextWorkingDate(start, 1, 0)).rejects.toThrow();
+  });
 });

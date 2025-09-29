@@ -25,6 +25,12 @@ export const calculateNextWorkingDate = async (
   daysToAdd: number,
   hoursToAdd: number
 ): Promise<DateTime> => {
+
+
+  if (startDate !== undefined && !startDate.isValid) {
+    throw new Error("startDate must be a valid DateTime");
+  }
+
   const holidays = await getHolidays();
 
   // Normalize start date by snapping backward to last valid working instant
@@ -42,23 +48,50 @@ export const calculateNextWorkingDate = async (
       let candidate = nextWorkingDay(current, holidays);
 
       // set candidate time to anchor
-      candidate = candidate.set({ hour: anchorHour, minute: anchorMinute, second: anchorSecond, millisecond: 0 });
+      candidate = candidate.set({
+        hour: anchorHour,
+        minute: anchorMinute,
+        second: anchorSecond,
+        millisecond: 0,
+      });
 
       // If anchor lands in lunch, snap to lunch start on that day
-      if (candidate.hour >= LUNCH_START_HOUR && candidate.hour < LUNCH_END_HOUR) {
-        candidate = candidate.set({ hour: LUNCH_START_HOUR, minute: 0, second: 0, millisecond: 0 });
+      if (
+        candidate.hour >= LUNCH_START_HOUR &&
+        candidate.hour < LUNCH_END_HOUR
+      ) {
+        candidate = candidate.set({
+          hour: LUNCH_START_HOUR,
+          minute: 0,
+          second: 0,
+          millisecond: 0,
+        });
       }
 
       // If anchor before work start or after work end, clamp to work bounds
       if (candidate.hour < WORK_START_HOUR) {
-        candidate = candidate.set({ hour: WORK_START_HOUR, minute: 0, second: 0, millisecond: 0 });
+        candidate = candidate.set({
+          hour: WORK_START_HOUR,
+          minute: 0,
+          second: 0,
+          millisecond: 0,
+        });
       }
       if (candidate.hour >= WORK_END_HOUR) {
-        candidate = candidate.set({ hour: WORK_END_HOUR, minute: 0, second: 0, millisecond: 0 });
+        candidate = candidate.set({
+          hour: WORK_END_HOUR,
+          minute: 0,
+          second: 0,
+          millisecond: 0,
+        });
       }
 
       current = candidate;
       added++;
+    }
+  } else {
+    if (daysToAdd < 0) {
+      throw new Error("daysToAdd must be a non-negative integer");
     }
   }
 
@@ -66,6 +99,10 @@ export const calculateNextWorkingDate = async (
   if (hoursToAdd > 0) {
     const minutesToAdd = hoursToAdd * 60;
     current = addWorkingMinutes(current, minutesToAdd, holidays);
+  } else {
+    if (hoursToAdd < 0) {
+      throw new Error("hoursToAdd must be a non-negative integer");
+    }
   }
 
   return current;

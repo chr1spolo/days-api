@@ -70,7 +70,6 @@ const getNextWorkingDate = async (
       daysToAdd,
       hoursToAdd
     );
-    console.log(finalDate.toString());
     // Ensure result is returned in UTC ISO 8601 with trailing Z and no milliseconds
     const utcFinal = finalDate.setZone("utc");
     const utcFinalDate = utcFinal.toISO({ suppressMilliseconds: true });
